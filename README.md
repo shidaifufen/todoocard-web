@@ -153,3 +153,11 @@ python3 -m http.server 8080
 ## 许可
 
 个人使用自由；转载/二次分发请保留出处。
+
+### 中国内地假日与自制看板
+
+「在线场景 → 假日倒数」空白查询默认中国内地，也接受“中国”“中国大陆”“CN”；输入香港等地区仍查询相应假期。内地数据优先走国内接口，失败时使用已公布的云端日历。卡面名称旁显示放假天数，右侧显示距离该假期开始的天数。
+
+右侧「看板版式包 → 示例版式」提供“中国内地假日倒数”和“香港假日倒数”。也可粘贴 [内地假日 JSON](https://github.com/shidaifufen/todoocard-eink/blob/main/layouts/scenes/live-holidays.json) 获取预览后应用到自定义卡片；导入的是获取时的卡面，重新获取可更新。在线场景查询会按当前日期重新计算。
+
+自己制作或向官方投稿看板，见 [制作与投稿教程](https://github.com/shidaifufen/todoocard-eink/blob/main/layouts/CONTRIBUTING.md)，包含入门示例和维护者审核上架流程。
