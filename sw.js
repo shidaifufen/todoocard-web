@@ -1,4 +1,4 @@
-const CACHE = 'todoocard-web-shell-v19';
+const CACHE = 'todoocard-web-shell-v20';
 const FILES = ['./', './index.html', './js/templates.js', './js/layout-pack.js', './js/layout-ui.js', './js/payload.js', './js/ble.js', './js/transfer-profiles.js', './js/card-connection.js', './js/ble-legacy.js', './js/ble-20261124b.js',
                './online/ui.js', './online/sources.js', './online/render.js', './online/tone.js', './online/controls.css', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 const scopeURL = new URL(self.registration.scope);
@@ -15,6 +15,10 @@ self.addEventListener('fetch', e => {
   // 在线检查新版本，断网才回退缓存，避免旧蓝牙模块一直生效。
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    if (/\/online\/idiom-dictionary-[1-8]\.json\.gz$/.test(url.pathname)) {
+      const dictionary = await cache.match(e.request);
+      if (dictionary) return dictionary;
+    }
     try {
       const response = await fetch(e.request, { cache: 'no-cache' });
       if (response.ok) await cache.put(e.request, response.clone()).catch(() => {});
