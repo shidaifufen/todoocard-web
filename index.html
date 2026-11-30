@@ -41,6 +41,8 @@
   .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
   .hint{color:var(--sub);font-size:12px}
   .warn{color:var(--warn)}
+
+@media(prefers-reduced-motion:no-preference){button{transition:transform 120ms ease,background-color 160ms ease}button:active{transform:scale(.97)}details[open]>:not(summary){animation:panel-reveal 180ms ease-out}@keyframes panel-reveal{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}}
 </style>
 </head>
 <body>
@@ -539,7 +541,8 @@ function draw(keepPhoto = false) {
         const s = Math.max(W / img.width, ph / img.height);
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
         ctx.drawImage(img, (W - img.width * s) / 2, (ph - img.height * s) / 2, img.width * s, img.height * s);
-        tuneImage(ctx,0,0,W,ph,{...neutral,...st.photoTone});
+        const appliedTone=tuneImage(ctx,0,0,W,ph,{...neutral,...st.photoTone});
+        if(st.photoTone?.adaptive && appliedTone.adaptive){st.photoTone=appliedTone;photoToneControl?.(appliedTone,false);}
         panelPreview(cv, { height: ph });
         if (band) {
           ctx.fillStyle = '#fff'; ctx.fillRect(0, ph, W, band);
@@ -850,7 +853,7 @@ const onlinePicker = mountOnline($('onlineParams'), onlineCanvas, {
   onEmpty: () => { if (st.template === 'online') draw(); },
 });
 let toneTimer;
-mountTone($('photoTone'), {...neutral,...st.photoTone}, next => {
+const photoToneControl=mountTone($('photoTone'), {...neutral,...st.photoTone}, next => {
   st.photoTone = next; save();
   clearTimeout(toneTimer);
   toneTimer = setTimeout(() => { if (st.template === 'photo') draw(true); },100);
