@@ -1,22 +1,25 @@
+import {features,textKeys,chartKeys,validateViewport,validateExtension,resolveNode,requiredFeatures,writeTextV2,forecastV2} from './layout-capabilities.js';
 import * as T from './templates.js';
 
 export const LIMIT = 256 * 1024;
 const kinds = ['summary', 'quote', 'todo', 'progress', 'calendar', 'weather', 'weather2', 'countdown', 'poem', 'custom'];
 const palette = { black: '#000', white: '#fff', blue: '#00f', red: '#f00', green: '#0f0', yellow: '#ff0' };
 const fields = new Set(('weatherCity weatherText weatherTemp weatherHigh weatherLow weatherAqi weatherHumidity ' +
-  'weatherFeels weatherSunrise weatherSunset weatherUpdated wearAdvice date time week year month day yearPercent ' +
-  'quote quoteBy poemTitle poemBy poemText poemNote customTitle customText todoCount').split(' '));
+  'weatherFeels weatherSunrise weatherSunset weatherUpdated weatherSource wearAdvice date time week year month day yearPercent ' +
+  'quote quoteBy poemTitle poemBy poemText poemNote customTitle customText todoCount historyDate historyTitle historyText historySource').split(' '));
 const matching = /\{\{([A-Za-z][A-Za-z0-9]*)\}\}/g;
-const style = 'textSize color bold align lineHeight';
+const style = 'textSize color bold align lineHeight '+textKeys.join(' ');
 const options = {
   rect: 'fill border borderWidth radius', text: style + ' text wrap shrink',
   list: style + ' source numbered emptyText', weatherIcon: '', weatherHours: 'color',
-  forecastBars: 'color', block: 'blockType text textSize centered color', builtin: 'kind',
+  forecastBars: 'color '+chartKeys.join(' '), block: 'blockType text textSize centered color', builtin: 'kind',
 };
 const lists = ['todos', 'poemLines', 'customLines', 'weatherForecast', 'countdowns'];
 const blocks = 'title bigdate weather todos quote poem dots countdown text qr rule'.split(' ');
 const ranges = { x: [0, 527], y: [0, 791], width: [1, 528], height: [1, 792], textSize: [10, 160],
   lineHeight: [1, 2.5], borderWidth: [0, 20], radius: [0, 80] };
+
+const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 function requireValue(condition, message) {
   if (!condition) throw new Error(message);
@@ -28,7 +31,7 @@ function keys(object, allowed) {
 }
 
 function label(value, key) {
-  if (!Object.hasOwn(value, key)) return '';
+  if (!has(value, key)) return '';
   requireValue(typeof value[key] === 'string' && value[key].length <= 4096, key + ' 文字无效');
   return value[key];
 }
@@ -38,40 +41,45 @@ function geometry({ x = 0, y = 0, width = 528 - x, height = 792 - y }) {
 }
 
 export function parsePack(raw) {
-  requireValue(new TextEncoder().encode(raw).length <= LIMIT, '版式包不能超过 256 KB');
+  requireValue(encodeURIComponent(raw).replace(/%[0-9a-f]{2}/gi, 'x').length <= LIMIT, '版式包不能超过 256 KB');
   const pack = JSON.parse(raw.replace(/^\uFEFF/, ''));
-  keys(pack, 'schemaVersion name templates');
+  keys(pack, 'schemaVersion name templates requires');
+  requireValue(!has(pack,'requires') || Array.isArray(pack.requires) && pack.requires.every(f=>features.includes(f)), '此版式需要新版应用支持');
   requireValue(pack.schemaVersion === 1, '仅支持 schemaVersion 1');
   label(pack, 'name');
   keys(pack.templates, kinds.join(' '));
   requireValue(Object.keys(pack.templates).length, '版式包需要至少一张卡片');
   for (const template of Object.values(pack.templates)) {
-    keys(template, 'name sources nodes');
+    keys(template, 'name sources nodes viewport');
+    validateViewport(template);
     label(template, 'name');
-    if (Object.hasOwn(template, 'sources')) {
-      requireValue(Array.isArray(template.sources) && template.sources.every(s => ['weather', 'quote', 'poem'].includes(s)), '数据来源无效');
+    if (has(template, 'sources')) {
+      requireValue(Array.isArray(template.sources) && template.sources.every(s => ['weather', 'quote', 'poem', 'history'].includes(s)), '数据来源无效');
     }
     requireValue(Array.isArray(template.nodes) && template.nodes.length >= 1 && template.nodes.length <= 96, '每张卡片需要 1～96 个元素');
     for (const node of template.nodes) validateNode(node);
   }
+  const required=[...new Set([...(pack.requires||[]),...Object.values(pack.templates).flatMap(requiredFeatures)])].sort();
+  if(required.length)pack.requires=required;
   return pack;
 }
 
 function validateNode(node) {
-  requireValue(node && Object.hasOwn(options, node.type), '元素类型无效');
-  keys(node, 'type x y width height showIf ' + options[node.type]);
+  requireValue(node && has(options, node.type), '元素类型无效');
+  keys(node, 'type x y width height showIf adjustments ' + options[node.type]);
   for (const [key, [min, max]] of Object.entries(ranges)) {
-    if (Object.hasOwn(node, key)) requireValue(Number.isFinite(node[key]) && node[key] >= min && node[key] <= max, key + ' 数值越界');
+    if (has(node, key)) requireValue(Number.isFinite(node[key]) && node[key] >= min && node[key] <= max, key + ' 数值越界');
   }
+  validateExtension(node);
   const [x, y, w, h] = geometry(node);
   requireValue(x + w <= 528.01 && y + h <= 792.01, '元素超出 528×792 画布');
   for (const key of ['fill', 'border', 'color']) {
-    if (Object.hasOwn(node, key)) requireValue([...Object.keys(palette), 'aqiColor', 'aqiInk'].includes(node[key]), '请使用六色名称');
+    if (has(node, key)) requireValue([...Object.keys(palette), 'aqiColor', 'aqiInk'].includes(node[key]), '请使用六色名称');
   }
   for (const key of ['bold', 'wrap', 'shrink', 'numbered', 'centered']) {
-    if (Object.hasOwn(node, key)) requireValue(typeof node[key] === 'boolean', key + ' 必须为布尔值');
+    if (has(node, key)) requireValue(typeof node[key] === 'boolean', key + ' 必须为布尔值');
   }
-  if (Object.hasOwn(node, 'align')) requireValue(['left', 'center', 'right'].includes(node.align), '文字对齐方式无效');
+  if (has(node, 'align')) requireValue(['left', 'center', 'right'].includes(node.align), '文字对齐方式无效');
   const condition = label(node, 'showIf');
   requireValue(!condition || fields.has(condition), '条件字段无效');
   for (const key of ['text', 'emptyText']) {
@@ -176,7 +184,7 @@ const valuesFor = st => {
     weatherCity: w.city || st.city || '', weatherText: w.text || '', weatherTemp: number(temp),
     weatherHigh: number(w.hi), weatherLow: number(w.lo), weatherAqi: number(w.aqi), weatherHumidity: number(w.hum),
     weatherFeels: number(w.feels), weatherSunrise: w.sunrise || '--:--', weatherSunset: w.sunset || '--:--',
-    weatherUpdated: w.clock || '未更新', wearAdvice: advice,
+    weatherUpdated: w.clock || '未更新', weatherSource:w.source||'', wearAdvice: advice,
     date: [y, pad(m + 1), pad(d)].join('-'), time: pad(now.getHours()) + ':' + pad(now.getMinutes()),
     week: '周' + '日一二三四五六'[now.getDay()], year: y, month: m + 1, day: d, yearPercent: Math.floor(elapsed * 100 / total),
     quote: st.quote || '', quoteBy: st.quoteBy || '', poemTitle: p.title || '',
@@ -217,6 +225,7 @@ function rowsOf(text, measure, w, wrap) {
 }
 
 function write(ctx, n, text, w, h, ink, scale, spacing) {
+  if(textKeys.some(k=>has(n,k)))return writeTextV2(ctx,n,text,w,h,ink,scale,spacing,rowsOf);
   const measure = s => ctx.measureText(s).width;
   let size = Math.max(10, Math.round((n.textSize || 24) * scale));
   let step, rows;
@@ -326,7 +335,9 @@ export function renderPack(ctx, template, st, { scale = 1, spacing = 1 } = {}) {
     ctx.fillStyle = palette.white;
     ctx.fillRect(0, 0, 528, 792);
     const values = valuesFor(st);
-    for (const n of template.nodes) {
+    if(template.viewport){const v=template.viewport;ctx.scale(528/v.width,792/v.height);ctx.translate(-(v.x||0),-(v.y||0));}
+    for (const original of template.nodes) {
+      const n=resolveNode(original,{fontScale:scale,lineSpacing:spacing,elementSpacing:(st.elementSpacing||100)/100});
       if (n.showIf && String(values[n.showIf] ?? '').trim() === '') continue;
       const [x, y, w, h] = geometry(n);
       const ink = color(n.color || (['weatherHours', 'forecastBars'].includes(n.type) ? 'blue' : 'black'), st.weather);
@@ -351,7 +362,8 @@ export function renderPack(ctx, template, st, { scale = 1, spacing = 1 } = {}) {
           const size = Math.min(w, h);
           T.wxIcon(ctx, size * .16, size * .16, size * .68, st.weather?.code ?? -1);
         } else if (n.type === 'weatherHours' || n.type === 'forecastBars') {
-          graph(ctx, n.type, st, w, h, ink);
+          if(n.type==='forecastBars'&&chartKeys.some(k=>has(n,k)))forecastV2(ctx,n,st,w,h,ink,scale,spacing,palette.black);
+          else graph(ctx, n.type, st, w, h, ink);
         } else if (n.type === 'builtin') {
           ctx.scale(w / 528, h / 792); native[n.kind](ctx, st);
         } else drawBlock(ctx, n, st, values, w, h, ink, scale, spacing);
