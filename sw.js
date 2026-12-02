@@ -1,4 +1,4 @@
-const CACHE = 'todoocard-web-shell-v25';
+const CACHE = 'todoocard-web-shell-v26';
 const FILES = ['./', './index.html', './js/templates.js', './js/layout-pack.js', './js/layout-capabilities.js', './js/layout-ui.js', './js/payload.js', './js/ble.js', './js/transfer-profiles.js', './js/card-connection.js', './js/ble-legacy.js', './js/ble-20261124b.js',
                './online/holidays-cn/2026.json', './online/holidays-cn/2027.json', './online/english-phrases.json', './online/china-holidays.js', './online/adaptive-tone.js', './online/acg.js', './online/acg.js', './online/providers.js', './online/ui.js', './online/sources.js', './online/render.js', './online/tone.js', './online/controls.css', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 const scopeURL = new URL(self.registration.scope);
