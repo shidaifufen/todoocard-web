@@ -43,12 +43,13 @@
   .warn{color:var(--warn)}
 
 @media(prefers-reduced-motion:no-preference){button{transition:transform 120ms ease,background-color 160ms ease}button:active{transform:scale(.97)}details[open]>:not(summary){animation:panel-reveal 180ms ease-out}@keyframes panel-reveal{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}}
+.row > button{white-space:nowrap;flex-shrink:0}
 </style>
 </head>
 <body>
 <header>
   <h1>土豆片 · 网页版 <button id="installBtn" onclick="installApp()" style="display:none;font-size:13px;padding:4px 10px;margin-left:10px;vertical-align:middle">安装到桌面</button></h1>
-  <p class="sub">渲染 → 六色抖动 → QuickLZ → Web Bluetooth 直传，全部在浏览器本地完成。<b id="ver">build 2026-11-24 g · 配对验证</b> · 定时任务需要页面保持打开</p>
+  <p class="sub">渲染 → 六色抖动 → QuickLZ → Web Bluetooth 直传，全部在浏览器本地完成。<b id="ver">Web 1.0.39 · 2026-12-12</b> · 定时任务需要页面保持打开</p>
 </header>
 
 <div style="max-width:1240px;margin:0 auto;padding:0 20px 6px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
@@ -158,6 +159,7 @@ const layoutKey = 'todoocard-layouts-v1';
 let layouts = {};
 try {
   const saved = JSON.parse(localStorage.getItem(layoutKey) || '{}');
+  layouts.origins = saved.origins || {}; layouts.previousOrigins = saved.previousOrigins || {};
   for (const key of ['active', 'previous']) {
     if (Object.hasOwn(saved, key)) layouts[key] = saved[key] ? parsePack(JSON.stringify(saved[key])) : null;
   }
@@ -165,16 +167,16 @@ try {
   layouts = {};
 }
 
-function saveLayout(action, pack) {
+function saveLayout(action, pack, origin = '') {
   let next;
   if (action === 'apply') {
     const merged = { ...pack, templates: { ...layouts.active?.templates, ...pack.templates } };
-    next = { active: parsePack(JSON.stringify(merged)), previous: layouts.active || null };
+    next = { active: parsePack(JSON.stringify(merged)), previous: layouts.active || null, previousOrigins: layouts.origins || {}, origins: {...layouts.origins, ...Object.fromEntries(Object.keys(pack.templates).map(key=>[key,origin]))} };
   } else if (action === 'undo') {
     if (!Object.hasOwn(layouts, 'previous')) throw new Error('没有可撤销的版式');
-    next = { active: layouts.previous };
+    next = { active: layouts.previous, origins: layouts.previousOrigins || {} };
   } else {
-    next = { active: null, previous: layouts.active || null };
+    next = { active: null, previous: layouts.active || null, previousOrigins: layouts.origins || {}, origins: {} };
   }
   localStorage.setItem(layoutKey, JSON.stringify(next));
   layouts = next;
@@ -250,13 +252,13 @@ async function readExif(file) {
     let exif = {}, gps = {};
     if (d0[0x8769]) exif = readIfd(tiff + u32(d0[0x8769].valOff));
     if (d0[0x8825]) gps = readIfd(tiff + u32(d0[0x8825].valOff));
-    const dt = str(exif[0x9003]);
+    const dt = str(exif[0x9003]) || str(exif[0x9004]);
     const fnum = rat(exif[0x829D]);
     const expo = rat(exif[0x829A]);
     const iso = exif[0x8827] ? u16(exif[0x8827].valOff) : 0;
     const focal = rat(exif[0x920A]);
     return {
-      taken: dt ? dt.replace(/^\d{4}:/, '').slice(0, 10) : '',
+      taken: dt ? dt.slice(0, 10).replaceAll(':', '-') : '',
       time: dt ? dt.slice(11, 16) : '',
       camera: [make, model].filter(Boolean).join(' ').replace(/\s+/g, ' '),
       coordinates: (() => {
@@ -286,8 +288,8 @@ async function addPhotos(fileList) {
       const data = await shrink(f);
       const id = f.name + f.size + Math.random().toString(36).slice(2, 8);
       const exif = await readExif(f);
-      db.transaction('p', 'readwrite').objectStore('p').put({ id, data, name: f.name, exif });
-      photos.push({ id, data, name: f.name, exif });
+      db.transaction('p', 'readwrite').objectStore('p').put({ id, data, original: f, name: f.name, exif });
+      photos.push({ id, data, original: f, name: f.name, exif });
     } catch (e) { log(`跳过 ${f.name}：${e.message}`); }
   }
   renderPhotos();
@@ -359,31 +361,35 @@ function renderParams() {
      <label>内容（每行一条）</label><textarea id="p_clines">${st.custom.lines.join('\n')}</textarea>
      <label>二维码内容（链接/文本，留空不画）</label><input id="p_cqr" value="${st.custom.qr || ''}" placeholder="https://github.com/...">`;
   else if (k === 'photo') {
-    const pf = Object.assign({date:true,time:true,camera:true,params:true,weather:true,location:true}, st.photoFields || {});
+    const pf = Object.assign({date:true,time:true,camera:true,params:true,location:true}, st.photoFields || {});
     box.innerHTML = `<label>轮播方式</label><select id="p_mode">
         <option value="shuffle">洗牌不重复</option>
         <option value="random">纯随机</option>
         <option value="fav">只推收藏</option></select>
       <label style="margin-top:10px">信息带显示项（勾掉就不占高度）</label>
-      ${['date','time','camera','params','weather','location'].map(k2 =>
+      ${['date','time','camera','params','location'].map(k2 =>
         `<label style="display:inline-flex;gap:4px;margin-right:12px">
-           <input type="checkbox" data-pf="${k2}"${pf[k2]?' checked':''}>${{date:'日期',time:'时间',camera:'机身',params:'参数',weather:'天气',location:'位置'}[k2]}</label>`).join('')}
+           <input type="checkbox" data-pf="${k2}"${pf[k2]?' checked':''}>${{date:'日期',time:'时间',camera:'机身',params:'参数',location:'位置'}[k2]}</label>`).join('')}
+      <label>信息栏字号 <output id="p_photoScaleValue"></output><input id="p_photoScale" type="range" min="60" max="150" step="5"></label>
       <div class="btnrow" style="margin-top:10px">
         <button class="ghost" onclick="favPhoto()">☆ 收藏当前照片</button>
         <button class="ghost" onclick="renderFavList()">查看收藏</button>
       </div>
       <div id="favList" class="hint" style="margin-top:8px"></div>`;
+    const infoScale = $('p_photoScale'); infoScale.value = Math.round((pf.textScale || .85)*100);
+    const infoValue = $('p_photoScaleValue'); infoValue.value = infoScale.value+'%';
+    infoScale.oninput = () => { st.photoFields = {...st.photoFields,textScale:Number(infoScale.value)/100};infoValue.value=infoScale.value+'%';save();draw(true); };
     box.querySelectorAll('input[data-pf]').forEach(cb => {
       cb.onchange = () => {
         st.photoFields = st.photoFields || {};
         box.querySelectorAll('input[data-pf]').forEach(x => st.photoFields[x.dataset.pf] = x.checked);
-        save(); draw();
+        save(); draw(true);
       };
     });
   }
   else box.innerHTML = `<div class="hint">这个模板不需要额外设置</div>`;
 
-  const bind = (id, fn) => { const el = $(id); if (el) el.onchange = () => { fn(el.value); save(); draw(); }; };
+  const bind = (id, fn) => { const el = $(id); if (el) el.onchange = () => { fn(el.value); save(); draw(true); }; };
   bind('p_quote', (v) => st.quote = v);
   bind('p_todos', (v) => st.todos = v.split('\n').map(s => s.trim()).filter(Boolean));
   bind('p_cd', (v) => st.countdowns = v.split('\n').map(l => { const [name, date] = l.split(','); return name && date ? { name: name.trim(), date: date.trim() } : null; }).filter(Boolean));
@@ -404,7 +410,7 @@ function renderParams() {
   bind('p_clines', (v) => st.custom.lines = v.split('\n').map(s => s.trim()).filter(Boolean));
   bind('p_cqr', (v) => st.custom.qr = v.trim());
   const pf = $('p_full');
-  if (pf) { pf.value = st.poemFull ? '1' : '0'; pf.onchange = () => { st.poemFull = pf.value === '1'; save(); draw(); }; }
+  if (pf) { pf.value = st.poemFull ? '1' : '0'; pf.onchange = () => { st.poemFull = pf.value === '1'; save(); draw(true); }; }
   const m = $('p_mode'); if (m) { m.value = st.photoMode; m.onchange = () => { st.photoMode = m.value; save(); }; }
 }
 
@@ -521,7 +527,7 @@ function draw(keepPhoto = false) {
       img.onload = async () => {
         if (st.template !== "photo" || revision !== photoRevision) { res(); return; }
         const e = p.exif || {};
-        const pf = Object.assign({date:true,time:true,camera:true,params:true,weather:true,location:true}, st.photoFields || {});
+        const pf = Object.assign({date:true,time:true,camera:true,params:true,location:true}, st.photoFields || {});
         const taken = [pf.date ? e.taken : '', pf.time ? e.time : ''].filter(Boolean).join('  ');
         const camera = pf.camera ? e.camera || '' : '';
         const params = pf.params ? e.params || '' : '';
@@ -531,10 +537,9 @@ function draw(keepPhoto = false) {
         }
         const place = pf.location ? p.place || '' : '';
         if (st.template !== "photo" || revision !== photoRevision) { res(); return; }
-        const weather = pf.weather && st.weather ? `${Math.round(st.weather.temp)}° ${st.weather.text}` : '';
-        const right = [place, weather].filter(Boolean).join(' · ');
+        const right = place;
         const rows = Number(!!(taken || camera)) + Number(!!(params || right));
-        const scale = Math.max(.8, Math.min(1.5, .85 * (Number(st.scale) || 1)));
+        const scale = Math.max(.6, Math.min(1.5, Number(pf.textScale) || .85));
         const rowHeight = Math.ceil(19 * scale * 1.25 + 3 * scale);
         const band = rows ? 14 + rows * rowHeight : 0;
         const ph = H - band;
@@ -575,7 +580,10 @@ function draw(keepPhoto = false) {
       };
       img.onerror = () => res();
     });
-    img.src = p.data;
+    const originalURL = p.original instanceof Blob ? URL.createObjectURL(p.original) : null;
+    img.addEventListener('load',()=>{if(originalURL)URL.revokeObjectURL(originalURL);},{once:true});
+    img.addEventListener('error',()=>{if(originalURL)URL.revokeObjectURL(originalURL);},{once:true});
+    img.src = originalURL || p.data;
     return;
   }
   if (st.template === 'weather') return T.drawWeather(ctx, view);
@@ -699,7 +707,7 @@ function renderSched() {
   });
 }
 function favPhoto(){
-  const p = pickPhoto();
+  const p = currentPhoto;
   if (!p) return log('照片库是空的');
   st.fav = st.fav || [];
   if (!st.fav.includes(p.id)) st.fav.push(p.id);
@@ -840,7 +848,7 @@ async function genNote() {
     log('赏析已生成（' + note.length + ' 字）');
   } catch (e) { log('❌ 生成失败：' + (e?.message || e)); }
 }
-window.genNote = genNote;
+window.genNote = genNote; window.favPhoto = favPhoto; window.renderFavList = renderFavList;
 window.pairNow = pairNow; window.forceScan = forceScan; window.fetchWeather = fetchWeather; window.rebuild = rebuild; window.sendNow = sendNow;
 window.addSched = addSched; window.delSched = delSched; window.runSched = runSched; window.startSched = startSched;
 
@@ -861,6 +869,7 @@ const photoToneControl=mountTone($('photoTone'), {...neutral,...st.photoTone}, n
 renderTabs(); renderParams(); renderSched(); draw();
 mountLayouts($('layoutSettings'), {
   read: () => layouts,
+  catalog: async () => {const response=await fetch('./online/cloud-layouts.json',{cache:'no-cache'});if(!response.ok)throw Error('云端目录读取失败');return {items:await response.json()};},
   fetch: fetchPack,
   parse: parsePack,
   preview: async (pack, kind) => {
@@ -889,10 +898,12 @@ function applyLayout() {
   document.getElementById('scaleText').textContent = scaleSlide.value + '%';
   document.getElementById('lineText').textContent = lineSlide.value + '%';
   T.setLayout(1.1 * fs, 1.1 * ls);
-  draw();
+  draw(true);
 }
 scaleSlide.value = Math.round((st.scale || 1) * 100);
 lineSlide.value = Math.round((st.line || 1) * 100);
+document.getElementById('scaleText').textContent=scaleSlide.value+'%';
+document.getElementById('lineText').textContent=lineSlide.value+'%';
 scaleSlide.addEventListener('input', applyLayout);
 lineSlide.addEventListener('input', applyLayout);
 T.setLayout(1.1 * (st.scale || 1), 1.1 * (st.line || 1));

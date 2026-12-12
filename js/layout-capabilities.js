@@ -80,19 +80,20 @@ export function writeTextV2(ctx,n,text,w,h,ink,scale,spacing,rowsOf){
   });
 }
 export function forecastV2(ctx,n,st,w,h,ink,scale,spacing,black){
-  const size=clamp((n.textSize??20)*clamp(scale,.8,1.5),n.minTextSize??18,n.maxTextSize??240);
-  ctx.font='700 '+size+'px "PingFang SC","Microsoft YaHei",sans-serif';ctx.fillStyle=black;ctx.textBaseline='alphabetic';ctx.textAlign='left';
-  const first=n.firstBaseline??Math.max(18,20*scale), desired=n.rowGap??Math.max(22,27*spacing*((st.elementSpacing||100)/100));
-  const gap=Math.max(1,Math.min(desired,(h-first-5)/2));
   const days=(st.weather?.daily3||[]).filter(v=>Number.isFinite(v.lo)&&Number.isFinite(v.hi)).slice(0,3);
-  if(!days.length){ctx.fillText('刷新天气后显示三天预报',0,first);return;}
+  const size=clamp((n.textSize??20)*clamp(scale,.8,1.5),n.minTextSize??10,Math.min(n.maxTextSize??240,h/Math.max(1,days.length)*.7));
+  ctx.font='700 '+size+'px "PingFang SC","Microsoft YaHei",sans-serif';ctx.fillStyle=black;ctx.textBaseline='alphabetic';ctx.textAlign='left';
+  const metrics=ctx.measureText('国Ag'),ascent=metrics.actualBoundingBoxAscent??size*.9,descent=metrics.actualBoundingBoxDescent??size*.25;
+  const first=Math.max(ascent,n.firstBaseline??size), desired=(n.rowGap??h/3)*clamp(spacing,.8,1.6)*((st.elementSpacing||100)/100);
+  const gap=Math.min(Math.max(ascent+descent+2,desired),Math.max(0,(h-first-descent)/Math.max(1,days.length-1)));
+  if(!days.length){ctx.fillText('刷新天气后显示三天预报',0,first,w);return;}
   const lo=Math.min(...days.map(v=>v.lo)),hi=Math.max(...days.map(v=>v.hi)),span=Math.max(1,hi-lo);
-  const values=days.map(v=>v.lo+'~'+v.hi+'°'),valueWidth=Math.max(...values.map(v=>ctx.measureText(v).width));
-  const labelWidth=w*(n.labelFraction??.39),start=labelWidth+9,valueStart=w-valueWidth,barWidth=Math.max(6,valueStart-start-12);
+  const values=days.map(v=>v.lo+'~'+v.hi+'°'),valueWidth=Math.min(w*.4,Math.max(...values.map(v=>ctx.measureText(v).width)));
+  const labelWidth=w*(n.labelFraction??.39),start=labelWidth+9,valueStart=w-valueWidth,barWidth=Math.max(0,valueStart-start-12);
   days.forEach((v,i)=>{const y=first+i*gap;let label=v.label+' '+v.text;
-    while(label.length>1&&ctx.measureText(label).width>labelWidth)label=label.slice(0,-1);
-    ctx.fillStyle=black;ctx.fillText(label,0,y);ctx.fillText(values[i],valueStart,y);
-    const a=start+(v.lo-lo)*(barWidth-5)/span,b=start+(v.hi-lo)*(barWidth-5)/span;
-    ctx.fillStyle=ink;ctx.fillRect(a,y-3-(n.barHeight??9),Math.max(5,b-a),n.barHeight??9);
+    if(ctx.measureText(label).width>labelWidth){while(label.length&&ctx.measureText(label+'…').width>labelWidth)label=label.slice(0,-1);label+='…';}
+    ctx.fillStyle=black;ctx.fillText(label,0,y,labelWidth);ctx.fillText(values[i],valueStart,y,valueWidth);
+    if(barWidth>4){const a=start+(v.lo-lo)*(barWidth-5)/span,b=start+(v.hi-lo)*(barWidth-5)/span;
+    ctx.fillStyle=ink;ctx.fillRect(a,y-3-(n.barHeight??9),Math.max(5,b-a),n.barHeight??9);}
   });
 }

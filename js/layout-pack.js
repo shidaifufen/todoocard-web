@@ -142,6 +142,7 @@ async function packResponse(reply) {
 
 export async function fetchPack(link) {
   const file = githubFile(link);
+  const refresh = url => url+(url.includes('?')?'&':'?')+'refresh='+Date.now();
   if (file.release) {
     const release = await (await response(file.release, 'application/vnd.github+json')).json();
     const asset = release.assets?.find(item => item.name === file.asset);
@@ -154,9 +155,9 @@ export async function fetchPack(link) {
   }
   let reply;
   try {
-    reply = await response(file.raw, 'application/json, text/plain');
+    reply = await response(refresh(file.raw), 'application/json, text/plain');
   } catch {
-    reply = await response(file.api, 'application/vnd.github.raw+json');
+    reply = await response(refresh(file.api), 'application/vnd.github.raw+json');
   }
   return packResponse(reply);
 }
@@ -251,8 +252,12 @@ function write(ctx, n, text, w, h, ink, scale, spacing) {
   });
 }
 
-function graph(ctx, type, st, w, h, ink) {
-  ctx.font = font(Math.max(8, Math.min(19, Math.round(h / (type === 'weatherHours' ? 5 : 4.6)))));
+function graph(ctx, n, st, w, h, ink, scale, spacing) {
+  const type=n.type;
+  if(type==='forecastBars')return forecastV2(ctx,n,st,w,h,ink,scale,spacing,palette.black);
+  const size=Math.max(10,Math.min((n.textSize||19)*scale,h*.16,w/6*.35));
+  ctx.font = font(size);
+  const separation=Math.max(size+3,Math.min(h*.18,h*.14*spacing));
   ctx.fillStyle = palette.black;
   ctx.textBaseline = 'middle';
   if (type === 'weatherHours') {
@@ -266,7 +271,7 @@ function graph(ctx, type, st, w, h, ink) {
       ctx.textAlign = 'center';
       points.forEach(([x, y], i) => {
         ctx.fillStyle = palette.red; ctx.fillRect(x - 3, y - 3, 6, 6);
-        ctx.fillStyle = palette.black; ctx.fillText(hours[i].temp + '°', x, y - h * .14); ctx.fillText(hours[i].t, x, h * .91);
+        ctx.fillStyle = palette.black; ctx.fillText(hours[i].temp + '°', x, y - separation); ctx.fillText(hours[i].t, x, Math.min(h-size*.5,h*.72+separation));
       });
       return;
     }
@@ -363,7 +368,7 @@ export function renderPack(ctx, template, st, { scale = 1, spacing = 1 } = {}) {
           T.wxIcon(ctx, size * .16, size * .16, size * .68, st.weather?.code ?? -1);
         } else if (n.type === 'weatherHours' || n.type === 'forecastBars') {
           if(n.type==='forecastBars'&&chartKeys.some(k=>has(n,k)))forecastV2(ctx,n,st,w,h,ink,scale,spacing,palette.black);
-          else graph(ctx, n.type, st, w, h, ink);
+          else graph(ctx, n, st, w, h, ink, scale, spacing);
         } else if (n.type === 'builtin') {
           ctx.scale(w / 528, h / 792); native[n.kind](ctx, st);
         } else drawBlock(ctx, n, st, values, w, h, ink, scale, spacing);

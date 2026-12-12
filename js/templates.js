@@ -43,6 +43,17 @@ const footer = (ctx, left = '土豆片 · 网页版', right = '') => {
   txt(ctx, left, M, H - 70, 16);
   if (right) rtxt(ctx, right, H - 70, 16);
 };
+
+// Fit a single line inside its own slot without changing neighboring geometry.
+function slot(ctx,text,x,y,width,size,weight='400',color=BLACK,align='left',maxHeight=Infinity){
+  let actual=Math.max(10,Math.min(Math.round(size*FS),Math.floor(maxHeight*.9)));
+  for(;;){ctx.font=F(weight,actual);if(ctx.measureText(String(text)).width<=width||actual<=10)break;actual--;}
+  let value=String(text);
+  if(ctx.measureText(value).width>width){while(value&&ctx.measureText(value+'…').width>width)value=value.slice(0,-1);value+='…';}
+  const offset=align==='center'?(width-ctx.measureText(value).width)/2:align==='right'?width-ctx.measureText(value).width:0;
+  ctx.fillStyle=color;ctx.fillText(value,x+offset,y);
+}
+
 const wxText = (c) => (c === 0 ? '晴' : c < 4 ? '多云' : c < 50 ? '雾' : c < 70 ? '雨' : c < 80 ? '雪' : '雨');
 export { wxText };
 
@@ -248,7 +259,8 @@ export function drawWeather(ctx, st) {
   ctx.fillStyle = BLACK; ctx.fillRect(M + 120, 445, GW - 120, 3);
   const hrs = st.hourly || [];
   if (hrs.length) {
-    const top = 500, bottom = 596, temps = hrs.map((h) => h.temp);
+    const top = 510, bottom = 584, temps = hrs.map((h) => h.temp);
+    const textGap=Math.max(22,Math.min(34,26*LS));
     const lo = Math.min(...temps), hi = Math.max(...temps), span = Math.max(6, hi - lo);
     const colW = GW / hrs.length;
     const pts = hrs.map((h, i) => [M + colW * (i + 0.5), bottom - ((h.temp - (hi + lo) / 2 + span / 2) / span) * (bottom - top)]);
@@ -256,9 +268,9 @@ export function drawWeather(ctx, st) {
     pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
     pts.forEach(([x, y], i) => {
       ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fillStyle = BLUE; ctx.fill();
-      txt(ctx, `${hrs[i].temp}°`, x - tw(ctx, `${hrs[i].temp}°`, 17) / 2, y - 16, 17);
-      txt(ctx, hrs[i].t, x - tw(ctx, hrs[i].t, 15) / 2, bottom + 28, 15);
-      txt(ctx, hrs[i].text || '', x - tw(ctx, hrs[i].text || '', 14) / 2, bottom + 50, 14);
+      slot(ctx,`${hrs[i].temp}°`,x-colW/2,y-textGap,colW-4,17,'400',BLACK,'center');
+      slot(ctx,hrs[i].t,x-colW/2,bottom+textGap,colW-4,15,'400',BLACK,'center');
+      slot(ctx,hrs[i].text||'',x-colW/2,bottom+2*textGap,colW-4,14,'400',BLACK,'center');
     });
   }
   footer(ctx, '土豆片 · 天气');
@@ -269,7 +281,7 @@ export function drawPoem(ctx, st) {
   bg(ctx);
   const p = st.poem || { title: '今日诗词', lines: ['在右侧填写诗句'] };
   head(ctx, p.title, p.dynasty ? `${p.dynasty} · ${p.author || ''}` : '');
-  const f = 36, lh = 58;
+  const f = 36, lh = Math.max(Math.round(f*FS*1.25),Math.round(58*LS));
   const bodyTop = 132;
   const lines = [];
   p.lines.forEach((l) => lines.push(...wrap(ctx, l, GW, f, '700')));
@@ -327,81 +339,48 @@ export function drawCustom(ctx, st) {
 
 // ── 色块天气（与桌面版同一版式）──
 export function drawWeather2(ctx, st) {
-  bg(ctx);
-  const w = st.weather;
-  const C = (x0, y0, x1, y1, fill = WHITE, outline = BLACK) => {
-    ctx.fillStyle = fill; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.strokeStyle = outline; ctx.lineWidth = 3; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-  };
-  const aqiColor = (a) => (a <= 50 ? GREEN : a <= 100 ? YELLOW : RED);
-  const d = new Date();
-  const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-
-  if (!w || w.temp == null) {
-    txt(ctx, '天气获取失败：点右侧「拉取」', M, 200, 22);
-    return;
+  bg(ctx);const w=st.weather;
+  if(!w||w.temp==null){slot(ctx,'天气获取失败：点右侧「拉取」',M,200,GW,22);return;}
+  const C=(x,y,width,height,color=WHITE)=>{ctx.fillStyle=color;ctx.fillRect(x,y,width,height);ctx.strokeStyle=BLACK;ctx.lineWidth=3;ctx.strokeRect(x,y,width,height);};
+  const text=(value,x,y,width,size=20,weight='400',color=BLACK,height=30)=>slot(ctx,value,x,y,width,size,weight,color,'left',height);
+  const degrees=value=>Number.isFinite(value)?Math.round(value)+'°':'--';
+  const mid=M+Math.round(GW*.6),right=W-M,top=M,body=top+84,forecast=body+250,sun=forecast+156,advice=sun+140;
+  C(M,top,GW-210,84);C(right-210,top,210,84,YELLOW);
+  text(w.city||'本地',M+16,top+42,GW-242,34,'700',BLACK,39);
+  text('色块天气',M+16,top+70,GW-242,14,'400',BLACK,22);
+  text(`${WEEK[st.now.getDay()]} ${w.clock||st.now.toTimeString().slice(0,5)}`,right-194,top+52,178,26,'700',BLACK,38);
+  C(M,body,mid-M,250);C(mid,body,right-mid,132,Number.isFinite(w.aqi)?w.aqi<=50?GREEN:w.aqi<=100?YELLOW:RED:WHITE);
+  text(Math.round(w.temp)+'°C',M+18,body+96,mid-M-36,72,'700',BLACK,94);
+  text(w.text||'',M+20,body+176,mid-M-40,36,'700',BLACK,58);
+  text(`今日 ${degrees(w.lo)}—${degrees(w.hi)}`,M+20,body+220,mid-M-40,19,'400',BLACK,34);
+  const ink=w.aqi<=50||w.aqi>100?WHITE:BLACK;
+  text('空气质量',mid+14,body+28,right-mid-28,17,'700',ink,26);
+  text(Number.isFinite(w.aqi)?Math.round(w.aqi):'--',mid+14,body+84,right-mid-28,48,'700',ink,54);
+  text('AQI',mid+14,body+118,right-mid-28,15,'400',ink,24);
+  C(mid,body+132,right-mid,118);
+  text(`湿度 ${Number.isFinite(w.hum)?Math.round(w.hum)+'%':'--'}`,mid+14,body+176,right-mid-28,19,'700',BLACK,34);
+  text(`体感 ${degrees(w.feels??w.temp)}`,mid+14,body+214,right-mid-28,19,'700',BLACK,34);
+  C(M,forecast,48,156,BLUE);
+  '3天预报'.split('').forEach((ch,i)=>text(ch,M+12,forecast+34+i*30,26,20,'700',WHITE,27));
+  const days=(w.daily3||[]).slice(0,3),colw=(GW-48)/3,gap=Math.max(32,Math.min(46,36*LS));
+  for(let i=0;i<3;i++){
+    const x=M+48+i*colw;C(x,forecast,colw,156);const day=days[i]||{};
+    const center=(value,y,size,weight='400',height=36)=>slot(ctx,value,x+6,y,colw-12,size,weight,BLACK,'center',height);
+    center(day.label||'',forecast+78-gap,18,'400',28);
+    center(day.text||'',forecast+78,25,'700',38);
+    center(`${degrees(day.lo)}～${degrees(day.hi)}`,forecast+78+gap,20,'700',34);
   }
-
-  const top = M;
-  C(M, top, W - M, top + 84);
-  txt(ctx, w.city || '本地', M + 16, top + 44, 34, '700');
-  txt(ctx, '色块天气', M + 16, top + 70, 14);
-  C(W - M - 210, top, W - M, top + 84, YELLOW);
-  txt(ctx, `${week[d.getDay()]} ${d.toTimeString().slice(0,5)}`, W - M - 194, top + 52, 26, '700');
-
-  const y0 = top + 84, y1 = y0 + 250, midX = M + Math.round((W - M * 2) * 0.60);
-  C(M, y0, midX, y1);
-  txt(ctx, String(Math.round(w.temp)), M + 18, y0 + 96, 92, '700');
-  txt(ctx, '°C', M + 18 + tw(ctx, String(Math.round(w.temp)), 92), y0 + 60, 34);
-  txt(ctx, w.text || '', M + 20, y0 + 176, 36, '700');
-  txt(ctx, `今日 ${Math.round(w.lo)}—${Math.round(w.hi)}℃`, M + 20, y0 + 220, 19);
-
-  const aq = w.aqi ?? 0;
-  C(midX, y0, W - M, y0 + 132, aqiColor(aq));
-  const light = aqiColor(aq) === YELLOW;
-  txt(ctx, '空气质量', midX + 14, y0 + 26, 17, '700', light ? BLACK : WHITE);
-  txt(ctx, String(aq), midX + 14, y0 + 84, 48, '700', light ? BLACK : WHITE);
-  txt(ctx, 'AQI', midX + 14, y0 + 118, 15, '400', light ? BLACK : WHITE);
-  C(midX, y0 + 132, W - M, y1);
-  txt(ctx, `湿度 ${Math.round(w.hum ?? 0)}%`, midX + 14, y0 + 176, 19, '700');
-  txt(ctx, `体感 ${Math.round(w.feels ?? w.temp)}°`, midX + 14, y0 + 214, 19, '700');
-
-  const y2 = y1;
-  C(M, y2, M + 48, y2 + 156, BLUE);
-  '3天预报'.split('').forEach((ch, i) => txt(ctx, ch, M + 12, y2 + 34 + i * 30, 20, '700', WHITE));
-  const days = (w.daily3 || []).slice(0, 3);
-  const colw = Math.floor((W - M - (M + 48)) / 3);
-  for (let i = 0; i < 3; i++) C(M + 48 + i * colw, y2, M + 48 + (i + 1) * colw, y2 + 156);
-  days.forEach((day, i) => {
-    const cx = M + 48 + i * colw + colw / 2;
-    const ctr = (t, y, size, weight = '400') => txt(ctx, t, cx - tw(ctx, t, size, weight) / 2, y, size, weight);
-    ctr(day.label || '', y2 + 30, 18);
-    ctr(day.text || '', y2 + 76, 30, '700');
-    ctr(`${Math.round(day.lo)}～${Math.round(day.hi)}°`, y2 + 124, 20, '700');
-  });
-
-  const y3 = y2 + 156, halfX = M + Math.round((W - M * 2) * 0.5);
-  C(M, y3, halfX, y3 + 140, BLUE);
-  txt(ctx, '日出 / 日落', M + 14, y3 + 30, 20, '700', WHITE);
-  txt(ctx, w.sunrise || '--', M + 14, y3 + 76, 29, '700', WHITE);
-  txt(ctx, w.sunset || '--', M + 14, y3 + 122, 29, '700', WHITE);
-  C(halfX, y3, W - M, y3 + 140);
-  const tmr = days[1] || {};
-  txt(ctx, `明天 ${tmr.date || ''}`, halfX + 14, y3 + 30, 18);
-  txt(ctx, `${tmr.text || ''} ${Math.round(tmr.lo ?? 0)}—${Math.round(tmr.hi ?? 0)}℃`, halfX + 14, y3 + 72, 22, '700');
-  txt(ctx, `今日：${w.text || ''}`, halfX + 14, y3 + 120, 18);
-
-  const y4 = y3 + 140;
-  C(M, y4, W - M, y4 + 76, YELLOW);
-  txt(ctx, '穿衣参考', M + 14, y4 + 28, 20, '700');
-  const t = Number(w.temp);
-  const advice = t < 0 ? '气温很低，建议羽绒服、厚毛衣。' : t < 10 ? '气温较低，建议厚外套加毛衣。'
-    : t < 18 ? '天气偏凉，外套加长袖合适。' : t < 26 ? '温度舒适，长袖或薄外套即可。' : '天气较热，短袖出行。';
-  txt(ctx, advice, M + 14, y4 + 58, 16);
-
-  const y5 = y4 + 76;
-  if (y5 + 36 <= H - 16) {
-    C(M, y5, W - M, y5 + 36);
-    txt(ctx, '来源：Open-Meteo · 非实时更新', M + 14, y5 + 24, 14);
-  }
+  const half=M+GW/2;
+  C(M,sun,GW/2,140,BLUE);C(half,sun,GW/2,140);
+  text('日出 / 日落',M+14,sun+30,GW/2-28,20,'700',WHITE,28);
+  text(w.sunrise||'--',M+14,sun+76,GW/2-28,29,'700',WHITE,40);
+  text(w.sunset||'--',M+14,sun+122,GW/2-28,29,'700',WHITE,40);
+  const tomorrow=days[1]||{};
+  text(`明天 ${tomorrow.date||''}`,half+14,sun+30,GW/2-28,18,'400',BLACK,28);
+  text(`${tomorrow.text||'--'} ${degrees(tomorrow.lo)}—${degrees(tomorrow.hi)}`,half+14,sun+72,GW/2-28,22,'700',BLACK,36);
+  text(`今日：${w.text||'--'}`,half+14,sun+120,GW/2-28,18,'400',BLACK,34);
+  C(M,advice,GW,76,YELLOW);text('穿衣参考',M+14,advice+28,GW-28,20,'700',BLACK,26);
+  const t=Number(w.temp),tip=t<0?'气温很低，建议羽绒服、厚毛衣。':t<10?'气温较低，建议厚外套加毛衣。':t<18?'天气偏凉，外套加长袖合适。':t<26?'温度舒适，长袖或薄外套即可。':'天气较热，短袖出行。';
+  text(tip,M+14,advice+58,GW-28,16,'400',BLACK,27);
+  if(advice+112<=H-16){C(M,advice+76,GW,36);text('来源：Open-Meteo · 非实时更新',M+14,advice+100,GW-28,14,'400',BLACK,24);}
 }
