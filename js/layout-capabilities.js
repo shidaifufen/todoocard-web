@@ -84,7 +84,8 @@ export function forecastV2(ctx,n,st,w,h,ink,scale,spacing,black){
   const size=clamp((n.textSize??20)*clamp(scale,.8,1.5),n.minTextSize??10,Math.min(n.maxTextSize??240,h/Math.max(1,days.length)*.7));
   ctx.font='700 '+size+'px "PingFang SC","Microsoft YaHei",sans-serif';ctx.fillStyle=black;ctx.textBaseline='alphabetic';ctx.textAlign='left';
   const metrics=ctx.measureText('国Ag'),ascent=metrics.actualBoundingBoxAscent??size*.9,descent=metrics.actualBoundingBoxDescent??size*.25;
-  const first=Math.max(ascent,n.firstBaseline??size), desired=(n.rowGap??h/3)*clamp(spacing,.8,1.6)*((st.elementSpacing||100)/100);
+  const first=Math.max(ascent,n.firstBaseline??size);
+  const desired=n.adjustments?.rowGap ? n.rowGap : (n.rowGap??h/3)*clamp(spacing,.8,1.6)*((st.elementSpacing||100)/100);
   const gap=Math.min(Math.max(ascent+descent+2,desired),Math.max(0,(h-first-descent)/Math.max(1,days.length-1)));
   if(!days.length){ctx.fillText('刷新天气后显示三天预报',0,first,w);return;}
   const lo=Math.min(...days.map(v=>v.lo)),hi=Math.max(...days.map(v=>v.hi)),span=Math.max(1,hi-lo);

@@ -4,6 +4,13 @@
 
 在线使用：https://shidaifufen.github.io/todoocard-web/
 
+## Web 1.0.40
+
+- 在「看板版式包」依次选择卡片类型、样式分支和版本，预览后应用。重新选择经典版即可切回。
+- 本版含 12 类、48 个分支、58 个版本。点「刷新官方看板目录」获取最新目录。离线时可读取随网页缓存的 52 份静态版式，实时资讯与新数据需要联网。
+- 色块天气的共享分隔线和气温曲线使用 2 像素线宽。小时趋势的时间与温度分行显示，三天预报的行距只计算一次。
+- PWA 缓存升级至 v30。
+
 ## Web 1.0.39 · 2026-12-12
 
 - 同步桌面版九项调色、六个预设、单项恢复，以及音乐/海报与假日资讯排版修复。
@@ -12,7 +19,7 @@
 - 云端目录、安卓原版样式、按来源检查更新与预览/撤销；天气图和三天预报响应字号/行距。
 - PWA 缓存升级至 v29，页面保留原照片库和设置。
 
-纯 Web 继续使用浏览器 IndexedDB 与 Web Bluetooth。桌面版的完整发送历史编辑、独立模板库和后台定时任务尚未移植到纯 Web；需要这些功能请使用 [Windows / macOS 1.0.39](https://github.com/shidaifufen/todoocard-eink/releases)。Safari/iOS 不支持 Web Bluetooth。此轮未做实物卡片传输与显影测试。
+纯 Web 继续使用浏览器 IndexedDB 与 Web Bluetooth。桌面版的完整发送历史编辑、独立模板库和后台定时任务尚未移植到纯 Web；需要这些功能请使用 [Windows / macOS 1.0.40](https://github.com/shidaifufen/todoocard-eink/releases)。Safari/iOS 不支持 Web Bluetooth。此轮未做实物卡片传输与显影测试。
 
 ## 看板版式包
 

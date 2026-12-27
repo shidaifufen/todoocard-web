@@ -2,6 +2,30 @@
 export const W = 528, H = 792, M = 34, GW = W - M * 2;
 const BLACK = '#000', WHITE = '#fff', RED = '#ff0000', YELLOW = '#ffff00', BLUE = '#0000ff', GREEN = '#00ff00';
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+function drawCellGrid(ctx,cells,width=2) {
+  const horizontal=new Map(),vertical=new Map();
+  const add=(map,key,start,end)=>{const row=map.get(key)||[];row.push([start,end]);map.set(key,row);};
+  for(const [x,y,w,h,color] of cells) {
+    add(horizontal,`${color}:${y}`,x,x+w);add(horizontal,`${color}:${y+h}`,x,x+w);
+    add(vertical,`${color}:${x}`,y,y+h);add(vertical,`${color}:${x+w}`,y,y+h);
+  }
+  ctx.save();ctx.lineWidth=width;ctx.lineCap='butt';
+  for(const map of [horizontal,vertical])for(const [key,rows] of map) {
+    const [color,position]=key.split(':');rows.sort((a,b)=>a[0]-b[0]);const merged=[];
+    for(const [start,end] of rows) {
+      const last=merged[merged.length-1];
+      if(last&&start<=last[1]+.01)last[1]=Math.max(last[1],end);else merged.push([start,end]);
+    }
+    ctx.strokeStyle=color;ctx.beginPath();
+    for(const [start,end] of merged) {
+      if(map===horizontal){ctx.moveTo(start,Number(position));ctx.lineTo(end,Number(position));}
+      else{ctx.moveTo(Number(position),start);ctx.lineTo(Number(position),end);}
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 const F = (w, s) => `${w} ${s}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
 
 let FS = 1.1;   // 字号基准（滑杆会在其上再乘）
@@ -34,7 +58,7 @@ function head(ctx, title, meta = '') {
 const rule = (ctx, y, w = GW) => { ctx.fillStyle = BLACK; ctx.fillRect(M, y, w, 2); };
 /** 桌面版 _bar：3px 描边 + 内缩 3px 的填充 */
 function bar(ctx, x, y, w, h, pct, color) {
-  ctx.strokeStyle = BLACK; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, h);
+  ctx.strokeStyle = BLACK; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
   ctx.fillStyle = color;
   ctx.fillRect(x + 3, y + 3, Math.max(0, (w - 6) * Math.min(1, Math.max(0, pct))), h - 6);
 }
@@ -141,7 +165,7 @@ export function drawTodo(ctx, st) {
   rtxt(ctx, String(st.todos.length), 64, 46, '700');
   let y = 156;
   st.todos.slice(0, 7).forEach((item) => {
-    ctx.strokeStyle = BLACK; ctx.lineWidth = 3; ctx.strokeRect(M, y, 26, 26);
+    ctx.strokeStyle = BLACK; ctx.lineWidth = 2; ctx.strokeRect(M, y, 26, 26);
     const l = wrap(ctx, item, GW - 50, 24)[0] || '';
     txt(ctx, l, M + 40, y + 22, 24);
     ctx.fillStyle = BLACK; ctx.fillRect(M + 40, y + 34, GW - 44, 2);
@@ -264,7 +288,7 @@ export function drawWeather(ctx, st) {
     const lo = Math.min(...temps), hi = Math.max(...temps), span = Math.max(6, hi - lo);
     const colW = GW / hrs.length;
     const pts = hrs.map((h, i) => [M + colW * (i + 0.5), bottom - ((h.temp - (hi + lo) / 2 + span / 2) / span) * (bottom - top)]);
-    ctx.strokeStyle = BLUE; ctx.lineWidth = 4; ctx.beginPath();
+    ctx.strokeStyle = BLUE; ctx.lineWidth = 2; ctx.beginPath();
     pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
     pts.forEach(([x, y], i) => {
       ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fillStyle = BLUE; ctx.fill();
@@ -341,7 +365,8 @@ export function drawCustom(ctx, st) {
 export function drawWeather2(ctx, st) {
   bg(ctx);const w=st.weather;
   if(!w||w.temp==null){slot(ctx,'天气获取失败：点右侧「拉取」',M,200,GW,22);return;}
-  const C=(x,y,width,height,color=WHITE)=>{ctx.fillStyle=color;ctx.fillRect(x,y,width,height);ctx.strokeStyle=BLACK;ctx.lineWidth=3;ctx.strokeRect(x,y,width,height);};
+  const cells=[];
+  const C=(x,y,width,height,color=WHITE)=>{ctx.fillStyle=color;ctx.fillRect(x,y,width,height);cells.push([x,y,width,height,BLACK]);};
   const text=(value,x,y,width,size=20,weight='400',color=BLACK,height=30)=>slot(ctx,value,x,y,width,size,weight,color,'left',height);
   const degrees=value=>Number.isFinite(value)?Math.round(value)+'°':'--';
   const mid=M+Math.round(GW*.6),right=W-M,top=M,body=top+84,forecast=body+250,sun=forecast+156,advice=sun+140;
@@ -383,4 +408,5 @@ export function drawWeather2(ctx, st) {
   const t=Number(w.temp),tip=t<0?'气温很低，建议羽绒服、厚毛衣。':t<10?'气温较低，建议厚外套加毛衣。':t<18?'天气偏凉，外套加长袖合适。':t<26?'温度舒适，长袖或薄外套即可。':'天气较热，短袖出行。';
   text(tip,M+14,advice+58,GW-28,16,'400',BLACK,27);
   if(advice+112<=H-16){C(M,advice+76,GW,36);text('来源：Open-Meteo · 非实时更新',M+14,advice+100,GW-28,14,'400',BLACK,24);}
+  drawCellGrid(ctx,cells);
 }

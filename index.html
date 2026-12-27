@@ -44,12 +44,15 @@
 
 @media(prefers-reduced-motion:no-preference){button{transition:transform 120ms ease,background-color 160ms ease}button:active{transform:scale(.97)}details[open]>:not(summary){animation:panel-reveal 180ms ease-out}@keyframes panel-reveal{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}}
 .row > button{white-space:nowrap;flex-shrink:0}
+.layout-catalog {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13em,100%),1fr));gap:10px;min-width:0;border:0;padding:8px 0;margin:0}
+.layout-catalog label {display:grid;gap:5px;min-width:0;margin:0}
+.layout-catalog select {box-sizing:border-box;min-width:0;width:100%;margin:0}
 </style>
 </head>
 <body>
 <header>
   <h1>土豆片 · 网页版 <button id="installBtn" onclick="installApp()" style="display:none;font-size:13px;padding:4px 10px;margin-left:10px;vertical-align:middle">安装到桌面</button></h1>
-  <p class="sub">渲染 → 六色抖动 → QuickLZ → Web Bluetooth 直传，全部在浏览器本地完成。<b id="ver">Web 1.0.39 · 2026-12-12</b> · 定时任务需要页面保持打开</p>
+  <p class="sub">渲染 → 六色抖动 → QuickLZ → Web Bluetooth 直传，全部在浏览器本地完成。<b id="ver">Web 1.0.40 · 2026-12-14</b> · 定时任务需要页面保持打开</p>
 </header>
 
 <div style="max-width:1240px;margin:0 auto;padding:0 20px 6px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
@@ -869,7 +872,20 @@ const photoToneControl=mountTone($('photoTone'), {...neutral,...st.photoTone}, n
 renderTabs(); renderParams(); renderSched(); draw();
 mountLayouts($('layoutSettings'), {
   read: () => layouts,
-  catalog: async () => {const response=await fetch('./online/cloud-layouts.json',{cache:'no-cache'});if(!response.ok)throw Error('云端目录读取失败');return {items:await response.json()};},
+  catalog: async (force = false) => {
+    const local = './online/catalog.json';
+    const remote = 'https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/catalog.json';
+    const read = async url => {
+      const response = await fetch(url, {cache:'no-cache',signal:AbortSignal.timeout(8000)});
+      if (!response.ok) throw Error('云端目录读取失败');
+      const catalog = await response.json();
+      if (catalog.catalogVersion !== 1 || !catalog.categories?.length) throw Error('看板目录格式无效');
+      return catalog;
+    };
+    if (!force) return read(local);
+    try { return await read(remote); }
+    catch { return {...await read(local),notice:'在线更新失败，显示随网页提供的目录。'}; }
+  },
   fetch: fetchPack,
   parse: parsePack,
   preview: async (pack, kind) => {

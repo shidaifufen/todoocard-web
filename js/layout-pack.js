@@ -153,13 +153,21 @@ export async function fetchPack(link) {
       throw new Error('浏览器无法直接读取这个 Release 附件，请下载 JSON 后通过文件导入');
     }
   }
-  let reply;
   try {
-    reply = await response(refresh(file.raw), 'application/json, text/plain');
-  } catch {
-    reply = await response(refresh(file.api), 'application/vnd.github.raw+json');
+    let reply;
+    try {
+      reply = await response(refresh(file.raw), 'application/json, text/plain');
+    } catch {
+      reply = await response(refresh(file.api), 'application/vnd.github.raw+json');
+    }
+    return packResponse(reply);
+  } catch(error) {
+    const bundled = await fetch(new URL('../online/layout-snapshots.json', import.meta.url))
+      .then(response => response.ok ? response.json() : null).catch(() => null);
+    const snapshot = bundled?.[file.raw];
+    if (snapshot) return parsePack(JSON.stringify(snapshot));
+    throw error;
   }
-  return packResponse(reply);
 }
 
 export function needsWeather(template) {
@@ -255,42 +263,38 @@ function write(ctx, n, text, w, h, ink, scale, spacing) {
 function graph(ctx, n, st, w, h, ink, scale, spacing) {
   const type=n.type;
   if(type==='forecastBars')return forecastV2(ctx,n,st,w,h,ink,scale,spacing,palette.black);
-  const size=Math.max(10,Math.min((n.textSize||19)*scale,h*.16,w/6*.35));
+  const hours = (st.hourly || []).filter(v => Number.isFinite(v.temp)).slice(0, 6);
+  const cell = w / Math.max(1,hours.length);
+  const size = Math.max(10,Math.min(19*scale,h*.15,cell*.31));
   ctx.font = font(size);
-  const separation=Math.max(size+3,Math.min(h*.18,h*.14*spacing));
   ctx.fillStyle = palette.black;
   ctx.textBaseline = 'middle';
-  if (type === 'weatherHours') {
-    const hours = (st.hourly || []).filter(v => Number.isFinite(v.temp)).slice(0, 6);
-    if (hours.length > 1) {
-      const lo = Math.min(...hours.map(x => x.temp)) - 2, hi = Math.max(...hours.map(x => x.temp)) + 2;
-      const points = hours.map((v, i) => [w * (.065 + .87 * i / (hours.length - 1)), h * (.72 - .34 * (v.temp - lo) / (hi - lo))]);
-      ctx.fillText('未来时段 · 温度趋势', 0, h * .11);
-      ctx.strokeStyle = ink; ctx.lineWidth = 3;
-      ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
-      ctx.textAlign = 'center';
-      points.forEach(([x, y], i) => {
-        ctx.fillStyle = palette.red; ctx.fillRect(x - 3, y - 3, 6, 6);
-        ctx.fillStyle = palette.black; ctx.fillText(hours[i].temp + '°', x, y - separation); ctx.fillText(hours[i].t, x, Math.min(h-size*.5,h*.72+separation));
-      });
-      return;
-    }
-  } else {
-    const days = (st.weather?.daily3 || []).filter(v => Number.isFinite(v.lo) && Number.isFinite(v.hi)).slice(0, 3);
-    if (days.length) {
-      const lo = Math.min(...days.map(v => v.lo)), hi = Math.max(...days.map(v => v.hi));
-      days.forEach((v, i) => {
-        const y = h * (i + .5) / 3;
-        const [a, b] = [v.lo, v.hi].map(t => w * (.42 + .30 * (t - lo) / Math.max(1, hi - lo)));
-        ctx.fillStyle = palette.black;
-        ctx.fillText(v.label + ' ' + v.text, 0, y, w * .38);
-        ctx.fillText(v.lo + '~' + v.hi + '°', w * .77, y, w * .23);
-        ctx.fillStyle = ink; ctx.fillRect(a, y - 4, Math.max(4, b - a), 8);
-      });
-      return;
-    }
+  if (hours.length < 2) {
+    ctx.fillText('刷新天气后显示', 0, h / 2, w);
+    return;
   }
-  ctx.fillText('刷新天气后显示', 0, h / 2, w);
+  const gap = Math.min(h*.1,Math.max(2,h*.06*spacing));
+  const labelsY = size*1.5 + gap;
+  const timesY = h - size*.6;
+  const top = labelsY + size*.6 + 5;
+  const bottom = Math.max(top,timesY - size*.6 - 5);
+  const lo = Math.min(...hours.map(x => x.temp)) - 2;
+  const hi = Math.max(...hours.map(x => x.temp)) + 2;
+  const points = hours.map((v,i) => [cell*(i+.5),bottom - (bottom-top)*(v.temp-lo)/(hi-lo)]);
+  ctx.fillText('未来时段 · 温度趋势', 0, size*.5, w);
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  points.forEach(([x,y],i) => i ? ctx.lineTo(x,y) : ctx.moveTo(x,y));
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  points.forEach(([x,y],i) => {
+    ctx.fillStyle = palette.red;
+    ctx.fillRect(x-3,y-3,6,6);
+    ctx.fillStyle = palette.black;
+    ctx.fillText(hours[i].temp + '°',x,labelsY,cell-4);
+    ctx.fillText(hours[i].t,x,timesY,cell-4);
+  });
 }
 
 const native = { summary: T.drawSummary, quote: T.drawQuote, todo: T.drawTodo, progress: T.drawProgress,
@@ -308,7 +312,7 @@ function drawBlock(ctx, n, st, values, w, h, ink, scale, spacing) {
   };
   const text = bind(n.text, values);
   if (n.blockType === 'rule') {
-    ctx.fillStyle = ink; ctx.fillRect(0, 0, w, Math.min(h, 3));
+    ctx.fillStyle = ink; ctx.fillRect(0, 0, w, Math.min(h, 2));
   } else if (n.blockType === 'dots') {
     const step = w / 52;
     const passed = Math.floor(values.yearPercent * .52);
